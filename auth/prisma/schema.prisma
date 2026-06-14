@@ -1,0 +1,244 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+model User {
+  id                  String    @id @default(uuid())
+  email               String    @unique
+  passwordHash        String?   
+  firstName           String?
+  lastName            String?
+  isEmailVerified     Boolean   @default(false)
+  isActive            Boolean   @default(true)
+  isLocked            Boolean   @default(false)
+  lockReason          String?
+  lockedAt            DateTime?
+  failedLoginAttempts Int       @default(0)
+  lastLoginAt         DateTime?
+  lastLoginIp         String?
+  passwordChangedAt   DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  // Relations
+  oauthAccounts  OAuthAccount[]
+  refreshTokens  RefreshToken[]
+  sessions       Session[]
+  userRoles      UserRole[]
+  passwordResets PasswordReset[]
+  auditLogs      AuditLog[]
+
+  @@index([email])
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+// ============================================
+// OAUTH ACCOUNT MODEL
+// ============================================
+model OAuthAccount {
+  id             String   @id @default(uuid())
+  userId         String
+  provider       String   // google, github, etc.
+  providerUserId String
+  email          String?
+  accessToken    String?
+  refreshToken   String?
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@index([provider])
+}
+
+// ============================================
+// REFRESH TOKEN MODEL
+// ============================================
+model RefreshToken {
+  id            String   @id @default(uuid())
+  tokenHash     String   @unique // Store hashed token only
+  userId        String
+  familyId      String // For token family tracking
+  isRevoked     Boolean  @default(false)
+  revokedAt     DateTime?
+  revokedReason String?
+  expiresAt     DateTime
+  deviceInfo    String?
+  ipAddress     String?
+  userAgent     String?
+  createdAt     DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+  @@index([isRevoked])
+}
+
+// ============================================
+// SESSION MODEL
+// ============================================
+model Session {
+  id             String   @id @default(uuid())
+  userId         String
+  tokenFamily    String   @unique // Links to refresh token family
+  deviceInfo     String?
+  ipAddress      String?
+  userAgent      String?
+  isActive       Boolean  @default(true)
+  lastActivityAt DateTime @default(now())
+  expiresAt      DateTime
+  createdAt      DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenFamily])
+  @@index([isActive])
+  @@index([expiresAt])
+}
+
+// ============================================
+// ROLE MODEL
+// ============================================
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  isSystem    Boolean  @default(false) // System roles cannot be deleted
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@index([name])
+}
+
+// ============================================
+// PERMISSION MODEL
+// ============================================
+model Permission {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  resource    String // e.g., "users", "posts"
+  action      String // e.g., "create", "read", "update", "delete"
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+  @@index([name])
+  @@index([resource])
+}
+
+// ============================================
+// USER ROLE (Junction Table)
+// ============================================
+model UserRole {
+  id         String   @id @default(uuid())
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+  assignedBy String?
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+// ============================================
+// ROLE PERMISSION (Junction Table)
+// ============================================
+model RolePermission {
+  id           String   @id @default(uuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  // Relations
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+// ============================================
+// PASSWORD RESET MODEL
+// ============================================
+model PasswordReset {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique // Store hashed token only
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String? // Nullable for system events or failed attempts
+  action     String // e.g., "LOGIN_SUCCESS", "LOGIN_FAILURE", "LOGOUT"
+  entityType String? // e.g., "User", "Session"
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  userAgent  String?
+  success    Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@index([success])
+}
+
+model EmailVerification {
+  id         String   @id @default(uuid())
+  email      String
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  verifiedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([email])
+  @@index([tokenHash])
+  @@index([expiresAt])
+}
+
