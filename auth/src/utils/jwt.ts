@@ -7,6 +7,7 @@ import {
 } from "../types/index";
 import { TOKEN_TYPES } from "../contants/index";
 import { generateNanoId } from "./password";
+import { StringValue } from "ms";
 
 // ============================================
 // TOKEN GENERATION
@@ -19,7 +20,7 @@ export function generateAccessToken(userId: string, email: string): string {
   };
 
   const options: SignOptions = {
-    expiresIn: config.jwt.accessExpiration,
+    expiresIn: config.jwt.accessExpiration as StringValue,
     algorithm: "HS256",
   };
 
@@ -39,7 +40,7 @@ export function generateRefreshToken(
   };
 
   const options: SignOptions = {
-    expiresIn: config.jwt.refreshExpiration,
+    expiresIn: config.jwt.refreshExpiration as StringValue,
     algorithm: "HS256",
   };
 

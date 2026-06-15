@@ -1,4 +1,4 @@
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import { Request, Response } from "express";
 import { config } from "../config/index";
 import { HTTP_STATUS, ERROR_CODES } from "../contants/index";
@@ -16,6 +16,7 @@ function rateLimitResponse(_req: Request, res: Response): void {
       code: ERROR_CODES.RATE_LIMIT_EXCEEDED,
     },
   };
+
   res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json(response);
 }
 
@@ -28,9 +29,7 @@ export const generalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   handler: rateLimitResponse,
-  keyGenerator: (req: Request) => {
-    return req.ip || (req.headers["x-forwarded-for"] as string) || "unknown";
-  },
+  keyGenerator: (req: Request) => ipKeyGenerator(req.ip || ""),
 });
 
 // ============================================
@@ -38,14 +37,12 @@ export const generalLimiter = rateLimit({
 // ============================================
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 10, // 10 attempts per window
+  max: 10,
   standardHeaders: true,
   legacyHeaders: false,
   handler: rateLimitResponse,
-  keyGenerator: (req: Request) => {
-    return req.ip || (req.headers["x-forwarded-for"] as string) || "unknown";
-  },
-  skipSuccessfulRequests: true, // Only count failed requests
+  keyGenerator: (req: Request) => ipKeyGenerator(req.ip || ""),
+  skipSuccessfulRequests: true,
 });
 
 // ============================================
@@ -53,7 +50,7 @@ export const authLimiter = rateLimit({
 // ============================================
 export const loginLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5, // 5 failed attempts per hour
+  max: 5,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req: Request, res: Response) => {
@@ -65,14 +62,12 @@ export const loginLimiter = rateLimit({
         code: ERROR_CODES.RATE_LIMIT_EXCEEDED,
       },
     };
+
     res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json(response);
   },
   keyGenerator: (req: Request) => {
-    // Use IP + email for more granular limiting
     const email = req.body?.email || "";
-    const ip =
-      req.ip || (req.headers["x-forwarded-for"] as string) || "unknown";
-    return `${ip}:${email}`;
+    return `${ipKeyGenerator(req.ip || "")}:${email}`;
   },
   skipSuccessfulRequests: true,
 });
@@ -82,7 +77,7 @@ export const loginLimiter = rateLimit({
 // ============================================
 export const passwordResetLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 3, // 3 attempts per hour
+  max: 3,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req: Request, res: Response) => {
@@ -94,13 +89,12 @@ export const passwordResetLimiter = rateLimit({
         code: ERROR_CODES.RATE_LIMIT_EXCEEDED,
       },
     };
+
     res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json(response);
   },
   keyGenerator: (req: Request) => {
     const email = req.body?.email || "";
-    const ip =
-      req.ip || (req.headers["x-forwarded-for"] as string) || "unknown";
-    return `password-reset:${ip}:${email}`;
+    return `password-reset:${ipKeyGenerator(req.ip || "")}:${email}`;
   },
 });
 
@@ -109,7 +103,7 @@ export const passwordResetLimiter = rateLimit({
 // ============================================
 export const signupLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
-  max: 5, // 5 signups per hour per IP
+  max: 5,
   standardHeaders: true,
   legacyHeaders: false,
   handler: (_req: Request, res: Response) => {
@@ -121,10 +115,11 @@ export const signupLimiter = rateLimit({
         code: ERROR_CODES.RATE_LIMIT_EXCEEDED,
       },
     };
+
     res.status(HTTP_STATUS.TOO_MANY_REQUESTS).json(response);
   },
   keyGenerator: (req: Request) => {
-    return `signup:${req.ip || "unknown"}`;
+    return `signup:${ipKeyGenerator(req.ip || "")}`;
   },
 });
 
